@@ -15,7 +15,7 @@ import {
   onSnapshot
 } from "https://www.gstatic.com/firebasejs/12.7.0/firebase-firestore.js";
 
-/* 🔥 SAME FIREBASE AS OPENSPACE */
+/* SAME FIREBASE AS OPENSPACE */
 const app = initializeApp({
   apiKey: "AIzaSyANVx0rYT9nTYCppGJBLLL90FjgdUEsdzw",
   authDomain: "openspacechatsite.firebaseapp.com",
@@ -31,10 +31,11 @@ const calendarUI = document.getElementById("calendarUI");
 const input = document.getElementById("input");
 const send = document.getElementById("send");
 const messages = document.getElementById("messages");
+const calendarEl = document.getElementById("calendar");
 
 let user = null;
 
-/* 🔐 AUTH */
+/* AUTH */
 loginBtn.onclick = () => signInWithPopup(auth, provider);
 
 onAuthStateChanged(auth, u => {
@@ -45,38 +46,37 @@ onAuthStateChanged(auth, u => {
   loadTasks();
 });
 
-/* 🧠 MINI AI TRANSLATOR */
+/* ENTER KEY */
+input.addEventListener("keydown", e => {
+  if (e.key === "Enter") sendMessage();
+});
+send.onclick = sendMessage;
+
+/* FAKE AI PARSER */
 function parseText(text) {
-  const durationMatch = text.match(/(\d+)\s*(h|hr|hrs|hour)/i);
-  const duration = durationMatch ? Number(durationMatch[1]) * 60 : 60;
-
-  const task = text
-    .replace(durationMatch?.[0] || "", "")
-    .trim();
-
+  const m = text.match(/(\d+)\s*(h|hr|hrs|hour)/i);
   return {
-    task,
-    duration
+    task: text.replace(m?.[0] || "", "").trim(),
+    duration: m ? Number(m[1]) * 60 : 60
   };
 }
 
-/* 🗓️ FIND SLOT (simple) */
-function findTime(duration) {
-  const start = new Date();
-  start.setMinutes(start.getMinutes() + 30);
-
+/* FIND SLOT */
+function findTime() {
+  const d = new Date();
+  d.setMinutes(d.getMinutes() + 30);
   return {
-    date: start.toDateString(),
-    time: start.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })
+    date: d.toDateString(),
+    time: d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })
   };
 }
 
-/* ➕ ADD TASK */send.onclick = async () => {
+/* SEND MESSAGE */
+async function sendMessage() {
   const text = input.value.trim();
   if (!text) return;
   input.value = "";
 
-  // USER MESSAGE (local)
   messages.innerHTML += `
     <div class="message">
       <div class="message-content">
@@ -86,39 +86,41 @@ function findTime(duration) {
     </div>
   `;
 
-  const parsed = parseText(text);
-  const slot = findTime(parsed.duration);
-
-  await addDoc(collection(db, "calendarTasks"), {
-    uid: user.uid,
-    raw: text,
-    task: parsed.task,
-    duration: parsed.duration,
-    date: slot.date,
-    time: slot.time,
-    created: Date.now()
-  });
-
-  // AI RESPONSE
   messages.innerHTML += `
     <div class="message ai">
       <div class="message-content">
         <div class="username">Calendar AI</div>
-        <div>
-          I scheduled <b>${parsed.task}</b><br>
-          📅 ${slot.date}<br>
-          🕒 ${slot.time}<br>
-          <span class="small">Tell me if you want to move it.</span>
-        </div>
+        <div>Thinking…</div>
       </div>
     </div>
   `;
 
   messages.scrollTop = messages.scrollHeight;
-};
 
+  const parsed = parseText(text);
+  const slot = findTime();
 
-/* 📡 LOAD TASKS */
+  await addDoc(collection(db, "calendarTasks"), {
+    uid: user.uid,
+    task: parsed.task,
+    date: slot.date,
+    time: slot.time,
+    created: Date.now()
+  });
+
+  messages.lastElementChild.innerHTML = `
+    <div class="message-content">
+      <div class="username">Calendar AI</div>
+      <div>
+        Scheduled <b>${parsed.task}</b><br>
+        📅 ${slot.date}<br>
+        🕒 ${slot.time}
+      </div>
+    </div>
+  `;
+}
+
+/* LIVE CALENDAR */
 function loadTasks() {
   const q = query(
     collection(db, "calendarTasks"),
@@ -127,24 +129,32 @@ function loadTasks() {
   );
 
   onSnapshot(q, snap => {
-    messages.innerHTML = "";
-    snap.forEach(d => {
-      const t = d.data();
-      messages.innerHTML += `
-        <div class="message">
-          <div class="message-content">
-            <div class="username">AI Scheduler</div>
-            <div>
-              📌 <b>${t.task}</b><br>
-              🕒 ${t.date} at ${t.time}<br>
-              <span class="small">${t.raw}</span>
-            </div>
-          </div>
-        </div>
-      `;
-    });
+    const tasks = [];
+    snap.forEach(d => tasks.push(d.data()));
+    renderCalendar(tasks);
   });
 }
 
-send.addEventListener("keydown", e => e.key === "Enter" && send.onclick());
+function renderCalendar(tasks) {
+  calendarEl.innerHTML = "";
+  const days = ["Sun","Mon","Tue","Wed","Thu","Fri","Sat"];
+
+  for (let i = 0; i < 7; i++) {
+    const d = new Date();
+    d.setDate(d.getDate() + i);
+    const key = d.toDateString();
+
+    calendarEl.innerHTML += `
+      <div class="day">
+        <h3>${days[d.getDay()]}</h3>
+        ${tasks.filter(t => t.date === key).map(t => `
+          <div class="event">
+            <b>${t.task}</b><br>${t.time}
+          </div>
+        `).join("")}
+      </div>
+    `;
+  }
+}
+
 
