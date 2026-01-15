@@ -1,166 +1,124 @@
-import * as webllm from "https://esm.run/@mlc-ai/web-llm";
+import { initializeApp } from "https://www.gstatic.com/firebasejs/12.7.0/firebase-app.js";
+import {
+  getAuth,
+  GoogleAuthProvider,
+  signInWithPopup,
+  onAuthStateChanged
+} from "https://www.gstatic.com/firebasejs/12.7.0/firebase-auth.js";
+import {
+  getFirestore,
+  collection,
+  addDoc,
+  query,
+  where,
+  orderBy,
+  onSnapshot
+} from "https://www.gstatic.com/firebasejs/12.7.0/firebase-firestore.js";
 
+/* 🔥 SAME FIREBASE AS OPENSPACE */
+const app = initializeApp({
+  apiKey: "AIzaSyANVx0rYT9nTYCppGJBLLL90FjgdUEsdzw",
+  authDomain: "openspacechatsite.firebaseapp.com",
+  projectId: "openspacechatsite"
+});
+
+const auth = getAuth(app);
+const db = getFirestore(app);
+const provider = new GoogleAuthProvider();
+
+const loginBtn = document.getElementById("loginBtn");
+const calendarUI = document.getElementById("calendarUI");
 const input = document.getElementById("input");
-const log = document.getElementById("log");
-const button = document.getElementById("send");
+const send = document.getElementById("send");
+const messages = document.getElementById("messages");
 
-let engine;
+let user = null;
 
-// ---------------------------
-// INIT AI
-// ---------------------------
-async function initAI() {
-  log.textContent = "Loading AI model (first load may take ~30s)...";
+/* 🔐 AUTH */
+loginBtn.onclick = () => signInWithPopup(auth, provider);
 
-  engine = await webllm.CreateMLCEngine({
-    model: "phi-3-mini-4k-instruct",
-    device: "webgpu" // fallback later if needed
-  });
+onAuthStateChanged(auth, u => {
+  if (!u) return;
+  user = u;
+  loginBtn.style.display = "none";
+  calendarUI.style.display = "block";
+  loadTasks();
+});
 
-  log.textContent = "AI ready.\n";
-}
+/* 🧠 MINI AI TRANSLATOR */
+function parseText(text) {
+  const durationMatch = text.match(/(\d+)\s*(h|hr|hrs|hour)/i);
+  const duration = durationMatch ? Number(durationMatch[1]) * 60 : 60;
 
-initAI();
-
-// ---------------------------
-// PROMPT (COMPILER MODE)
-// ---------------------------
-function buildPrompt(userText) {
-  return `
-You are a compiler that translates messy human text into JavaScript-readable JSON.
-
-RULES:
-- Output ONLY valid JSON
-- No explanations
-- No markdown
-- No comments
-- Missing info must be null
-
-Allowed intents:
-- "schedule"
-- "query"
-- "unknown"
-
-Schema:
-{
-  intent: string,
-  task: string | null,
-  duration_minutes: number | null,
-  date: string | null,
-  time_preference: string | null,
-  flexibility: boolean
-}
-
-Examples:
-
-Input:
-"study math for 2 hours tomorrow evening"
-Output:
-{
-  "intent": "schedule",
-  "task": "study math",
-  "duration_minutes": 120,
-  "date": "tomorrow",
-  "time_preference": "evening",
-  "flexibility": true
-}
-
-Input:
-"when should i do gym this week"
-Output:
-{
-  "intent": "query",
-  "task": "gym",
-  "duration_minutes": null,
-  "date": "this week",
-  "time_preference": null,
-  "flexibility": true
-}
-
-NOW TRANSLATE THIS INPUT:
-"${userText}"
-`;
-}
-
-// ---------------------------
-// SCHEDULER (DETERMINISTIC)
-// ---------------------------
-function findBestSlot({ duration_minutes }) {
-  // VERY SIMPLE DEMO SCHEDULER
-  // Pretend the user is free today 16:00–22:00
-
-  const startHour = 16;
-  const startMinute = 0;
-
-  const start = new Date();
-  start.setHours(startHour, startMinute, 0, 0);
-
-  const end = new Date(start.getTime() + duration_minutes * 60000);
+  const task = text
+    .replace(durationMatch?.[0] || "", "")
+    .trim();
 
   return {
-    date: start.toDateString(),
-    start: start.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
-    end: end.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })
+    task,
+    duration
   };
 }
 
-// ---------------------------
-// FRIENDLY RESPONSE (NO LOGIC)
-// ---------------------------
-function formatResponse(task, slot) {
-  return `✅ Scheduled "${task}" on ${slot.date}
-🕒 ${slot.start} – ${slot.end}
+/* 🗓️ FIND SLOT (simple) */
+function findTime(duration) {
+  const start = new Date();
+  start.setMinutes(start.getMinutes() + 30);
 
-If you don’t like this time, tell me to change it.`;
+  return {
+    date: start.toDateString(),
+    time: start.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })
+  };
 }
 
-// ---------------------------
-// CLICK HANDLER
-// ---------------------------
-button.onclick = async () => {
+/* ➕ ADD TASK */
+send.onclick = async () => {
   const text = input.value.trim();
   if (!text) return;
 
-  log.textContent = "Parsing input...\n";
+  input.value = "";
 
-  const prompt = buildPrompt(text);
+  const parsed = parseText(text);
+  const slot = findTime(parsed.duration);
 
-  let raw;
-  try {
-    const res = await engine.chat.completions.create({
-      messages: [{ role: "user", content: prompt }],
-      temperature: 0
-    });
-
-    raw = res.choices[0].message.content;
-  } catch (e) {
-    log.textContent = "AI error. Try again.";
-    return;
-  }
-
-  log.textContent += "\nRAW AI OUTPUT:\n" + raw + "\n";
-
-  let parsed;
-  try {
-    parsed = JSON.parse(raw);
-  } catch {
-    log.textContent += "\n❌ Invalid JSON from AI.";
-    return;
-  }
-
-  if (parsed.intent !== "schedule") {
-    log.textContent += "\n⚠️ I can only schedule tasks for now.";
-    return;
-  }
-
-  if (!parsed.duration_minutes || !parsed.task) {
-    log.textContent += "\n⚠️ Missing task or duration.";
-    return;
-  }
-
-  const slot = findBestSlot(parsed);
-
-  const response = formatResponse(parsed.task, slot);
-
-  log.textContent += "\n\n" + response;
+  await addDoc(collection(db, "calendarTasks"), {
+    uid: user.uid,
+    raw: text,
+    task: parsed.task,
+    duration: parsed.duration,
+    date: slot.date,
+    time: slot.time,
+    created: Date.now()
+  });
 };
+
+/* 📡 LOAD TASKS */
+function loadTasks() {
+  const q = query(
+    collection(db, "calendarTasks"),
+    where("uid", "==", user.uid),
+    orderBy("created")
+  );
+
+  onSnapshot(q, snap => {
+    messages.innerHTML = "";
+    snap.forEach(d => {
+      const t = d.data();
+      messages.innerHTML += `
+        <div class="message">
+          <div class="message-content">
+            <div class="username">AI Scheduler</div>
+            <div>
+              📌 <b>${t.task}</b><br>
+              🕒 ${t.date} at ${t.time}<br>
+              <span class="small">${t.raw}</span>
+            </div>
+          </div>
+        </div>
+      `;
+    });
+  });
+}
+
+send.addEventListener("keydown", e => e.key === "Enter" && send.onclick());
+
