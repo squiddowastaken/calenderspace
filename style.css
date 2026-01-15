@@ -124,4 +124,15 @@ button {
 }
 .send-box input { flex: 1; }
 .send-box button { width: 120px; }
+.message.ai .message-content {
+  background: rgba(77,163,255,0.18);
+  border: 1px solid rgba(77,163,255,0.45);
+  box-shadow:
+    0 0 24px rgba(77,163,255,0.35);
+}
+
+.message.ai .username {
+  color: #8fc5ff;
+}
+
 
