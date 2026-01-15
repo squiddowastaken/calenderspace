@@ -71,12 +71,20 @@ function findTime(duration) {
   };
 }
 
-/* ➕ ADD TASK */
-send.onclick = async () => {
+/* ➕ ADD TASK */send.onclick = async () => {
   const text = input.value.trim();
   if (!text) return;
-
   input.value = "";
+
+  // USER MESSAGE (local)
+  messages.innerHTML += `
+    <div class="message">
+      <div class="message-content">
+        <div class="username">You</div>
+        <div>${text}</div>
+      </div>
+    </div>
+  `;
 
   const parsed = parseText(text);
   const slot = findTime(parsed.duration);
@@ -90,7 +98,25 @@ send.onclick = async () => {
     time: slot.time,
     created: Date.now()
   });
+
+  // AI RESPONSE
+  messages.innerHTML += `
+    <div class="message ai">
+      <div class="message-content">
+        <div class="username">Calendar AI</div>
+        <div>
+          I scheduled <b>${parsed.task}</b><br>
+          📅 ${slot.date}<br>
+          🕒 ${slot.time}<br>
+          <span class="small">Tell me if you want to move it.</span>
+        </div>
+      </div>
+    </div>
+  `;
+
+  messages.scrollTop = messages.scrollHeight;
 };
+
 
 /* 📡 LOAD TASKS */
 function loadTasks() {
