@@ -1,4 +1,6 @@
-* { box-sizing: border-box; }
+* {
+  box-sizing: border-box;
+}
 
 html, body {
   height: 100%;
@@ -7,7 +9,9 @@ html, body {
 }
 
 body {
-  background: radial-gradient(circle at top, #1a1f3a, #070912);
+  background:
+    radial-gradient(1200px 600px at top, #24307a, #070912),
+    linear-gradient(180deg, #0a0f2a, #05070f);
   color: white;
   font-family: Arial, sans-serif;
 }
