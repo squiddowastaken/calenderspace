@@ -6,16 +6,32 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <link rel="stylesheet" href="style.css" />
 </head>
+
 <body>
+<div class="app">
+  <div class="container">
 
-  <h1>CalendarSpace</h1>
-  <p class="subtitle">Tell me what you want to schedule.</p>
+    <h1>
+      <span class="open">Calendar</span><span class="space">Space</span>
+    </h1>
 
-  <textarea id="input" placeholder="e.g. hey wsp 2 hrs office so hard so i need time sched thx"></textarea>
-  <button id="send">Schedule</button>
+    <div id="envLabel" class="version">v0.1</div>
 
-  <pre id="log"></pre>
+    <button id="loginBtn">Sign in with Google</button>
 
-  <script type="module" src="main.js"></script>
+    <div id="calendarUI" style="display:none;">
+      <div id="messages" class="messages-box"></div>
+
+      <div class="send-box">
+        <input id="input" placeholder="Tell me what you want to schedule…" />
+        <button id="send">Send</button>
+      </div>
+    </div>
+
+  </div>
+</div>
+
+<script type="module" src="script.js"></script>
 </body>
 </html>
+
